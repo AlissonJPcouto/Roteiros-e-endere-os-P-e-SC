@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Roteiros PP e SC</title>
+
+<!-- SheetJS CDN -->
+<script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+
+<style>
+*{
+    margin:0;
+    padding:0;
+    box-sizing:border-box;
+    font-family:'Segoe UI',sans-serif;
+}
+
+body{
+    background:#f1f5f9;
+    color:#1e293b;
+}
+
+header{
+    background:linear-gradient(135deg,#0f172a,#1e3a8a);
+    color:white;
+    padding:20px;
+    text-align:center;
+    box-shadow:0 2px 10px rgba(0,0,0,.2);
+}
+
+.container{
+    max-width:1400px;
+    margin:auto;
+    padding:15px;
+}
+
+.card{
+    background:white;
+    border-radius:16px;
+    padding:15px;
+    margin-bottom:15px;
+    box-shadow:0 2px 8px rgba(0,0,0,.08);
+}
+
+.grid{
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
+    gap:15px;
+}
+
+label{
+    display:block;
+    font-weight:600;
+    margin-bottom:5px;
+}
+
+input,select{
+    width:100%;
+    padding:10px;
+    border:1px solid #cbd5e1;
+    border-radius:10px;
+}
+
+select{
+    height:140px;
+}
+
+.busca{
+    margin-top:10px;
+}
+
+.lista{
+    max-height:450px;
+    overflow:auto;
+}
+
+.pessoa{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    padding:10px;
+    border-bottom:1px solid #e5e7eb;
+}
+
+.pessoa:hover{
+    background:#f8fafc;
+}
+
+.badge{
+    display:inline-block;
+    background:#dbeafe;
+    color:#1e40af;
+    padding:3px 8px;
+    border-radius:20px;
+    font-size:12px;
+    margin-right:5px;
+}
+
+.btn{
+    width:100%;
+    border:none;
+    padding:14px;
+    border-radius:12px;
+    cursor:pointer;
+    font-weight:bold;
+    font-size:16px;
+}
+
+.btn-gera{
+    background:#22c55e;
+    color:white;
+}
+
+.btn-copiar{
+    background:#2563eb;
+    color:white;
+}
+
+.btn-limpar{
+    background:#ef4444;
+    color:white;
+}
+
+.btn-small{
+    display:inline-block;
+    padding:8px 12px;
+    border-radius:8px;
+    border: none;
+    cursor: pointer;
+    margin-right:8px;
+    background:#e2e8f0;
+}
+
+.resultado{
+    background:#f8fafc;
+    border:1px solid #e2e8f0;
+    border-radius:12px;
+    padding:15px;
+    white-space:pre-wrap;
+    min-height:200px;
+    font-family:inherit;
+}
+
+.contador{
+    font-weight:bold;
+    font-size:18px;
+    color:#2563eb;
+}
+
+h2{
+    margin-bottom:10px;
+}
+
+@media(max-width:768px){
+    select{
+        height:110px;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+<h1>🚚 ROTEIROS PP E SC</h1>
+<p>Gerador de Lista para WhatsApp</p>
+</header>
+
+<div class="container">
+
+<div class="card">
+<h2>📂 Importar Planilha</h2>
+<input type="file" id="excelFile" accept=".xlsx,.xls">
+</div>
+
+<div class="card">
+
+<h2>🔎 Filtros</h2>
+
+<div class="grid">
+
+<div>
+<label>Setor</label>
+<select id="setor" multiple></select>
+</div>
+
+<div>
+<label>CD</label>
+<select id="cd" multiple></select>
+</div>
+
+<div>
+<label>Cidade</label>
+<select id="cidade" multiple></select>
+</div>
+
+<div>
+<label>Horário dos Roteiros</label>
+<input type="time" id="horarioRoteiro">
+</div>
+
+</div>
+
+<div style="margin-top:10px">
+<button class="btn-small" id="selecionarVisiveis">Selecionar visíveis</button>
+<button class="btn-small" id="desselecionarVisiveis">Desselecionar visíveis</button>
+</div>
+
+<div class="busca">
+<input
+type="text"
+id="busca"
+placeholder="🔍 Buscar colaborador..."
+>
+</div>
+
+</div>
+
+<div class="card">
+
+<div class="contador">
+Selecionados: <span id="contador">0</span>
+</div>
+
+<br>
+
+<div id="listaPessoas" class="lista"></div>
+
+</div>
+
+<div class="card">
+
+<button class="btn btn-gera" onclick="gerarTexto()">
+📲 GERAR TEXTO PARA WHATSAPP
+</button>
+
+</div>
+
+<div class="card">
+
+<h2>Resultado</h2>
+
+<div id="resultado" class="resultado"></div>
+
+<br>
+
+<button class="btn btn-copiar" onclick="copiarTexto()">
+📋 COPIAR TEXTO
+</button>
+
+<br><br>
+
+<button class="btn btn-limpar" onclick="limparTudo()">
+🗑️ LIMPAR SELEÇÃO
+</button>
+
+<br><br>
+
+<!-- Exportar Excel -->
+<button id="exportExcelBtn" class="btn-small">📥 Exportar Excel (lista gerada)</button>
+
+<!-- Opcional: abrir no WhatsApp (mobile) -->
+<br><br>
+<button id="abrirWhatsapp" class="btn btn-gera">📤 ABRIR NO WHATSAPP</button>
+
+</div>
+
+</div>
+
+<script>
+/* Estado */
+let dados = [];
+let lastGenerated = []; // array de {nome, cidade, bairro}
+
+/* Retorna primeiro e último nome (ex: "Alisson Jose") */
+function shortName(fullName){
+    if(!fullName) return '';
+    const parts = fullName.trim().split(/\s+/).filter(Boolean);
+    if(parts.length === 0) return '';
+    if(parts.length === 1) return parts[0];
+    return parts[0] + ' ' + parts[parts.length - 1];
+}
+
+/* Helpers para encontrar chaves de coluna independentemente do cabeçalho exato */
+function findKeyBySubstr(obj, substr){
+    if(!obj) return null;
+    const keys = Object.keys(obj);
+    const s = substr.toLowerCase();
+    return keys.find(k => k && k.toLowerCase().includes(s)) || null;
+}
+
+/* Carregar Excel */
+document.getElementById("excelFile").addEventListener("change", carregarExcel);
+
+function carregarExcel(e){
+    const arquivo = e.target.files[0];
+    if(!arquivo) return;
+
+    const reader = new FileReader();
+    reader.onload = function(event){
+        const data = event.target.result;
+        const workbook = XLSX.read(data, {type:'array'});
+        const sheetName = workbook.SheetNames[0];
+        const sheet = workbook.Sheets[sheetName];
+        const raw = XLSX.utils.sheet_to_json(sheet, {defval: ''});
+
+        // Normaliza as colunas importantes para nomes consistentes no restante do código
+        dados = raw.map(row => {
+            const nomeKey = findKeyBySubstr(row, 'nome') || findKeyBySubstr(row, 'name');
+            const cidadeKey = findKeyBySubstr(row, 'cidade') || findKeyBySubstr(row, 'city');
+            const setorKey = findKeyBySubstr(row, 'setor') || findKeyBySubstr(row, 'sector') || findKeyBySubstr(row, 'depart');
+            const cdKey = findKeyBySubstr(row, 'cd') || findKeyBySubstr(row, 'centro') || findKeyBySubstr(row, 'distribution');
+            const bairroKey = findKeyBySubstr(row, 'bairro') || findKeyBySubstr(row, 'neigh') || findKeyBySubstr(row, 'district');
+
+            return {
+                "NOME COMPLETO": nomeKey ? String(row[nomeKey]).trim() : '',
+                "CIDADE": cidadeKey ? String(row[cidadeKey]).trim() : '',
+                "setor": setorKey ? String(row[setorKey]).trim() : '',
+                "CD": cdKey ? String(row[cdKey]).trim() : '',
+                "BAIRRO": bairroKey ? String(row[bairroKey]).trim() : '',
+                _orig: row
+            };
+        });
+
+        popularFiltros();
+        renderizar();
+    };
+    reader.readAsArrayBuffer(arquivo);
+}
+
+/* Utilitários para filtros */
+function valoresUnicos(campo){
+    return [...new Set(
+        dados
+        .map(item => item[campo])
+        .filter(Boolean)
+    )].sort();
+}
+
+function popularFiltros(){
+    preencherSelect("setor","setor");
+    preencherSelect("cd","CD");
+    preencherSelect("cidade","CIDADE");
+}
+
+function preencherSelect(id,campo){
+    const select = document.getElementById(id);
+    select.innerHTML = "";
+    valoresUnicos(campo).forEach(valor=>{
+        let option = document.createElement("option");
+        option.value = valor;
+        option.textContent = valor;
+        select.appendChild(option);
+    });
+}
+
+function getSelecionados(id){
+    return [...document.getElementById(id).selectedOptions].map(op => op.value);
+}
+
+/* Renderização da lista */
+function renderizar(){
+    const busca = document.getElementById("busca").value.toLowerCase();
+    const setores = getSelecionados("setor");
+    const cds = getSelecionados("cd");
+    const cidades = getSelecionados("cidade");
+
+    const filtrados = dados.filter(item=>{
+        const nome = String(item["NOME COMPLETO"] || "").toLowerCase();
+        return (
+            (setores.length===0 || setores.includes(item["setor"])) &&
+            (cds.length===0 || cds.includes(item["CD"])) &&
+            (cidades.length===0 || cidades.includes(item["CIDADE"])) &&
+            nome.includes(busca)
+        );
+    });
+
+    const lista = document.getElementById("listaPessoas");
+    lista.innerHTML = "";
+
+    if(filtrados.length === 0){
+        lista.innerHTML = '<div style="padding:10px;color:#555">Nenhum resultado.</div>';
+        atualizarContador();
+        return;
+    }
+
+    filtrados.forEach((pessoa)=>{
+        const div = document.createElement('div');
+        div.className = 'pessoa';
+
+        const chk = document.createElement('input');
+        chk.type = 'checkbox';
+        chk.className = 'chk';
+        chk.dataset.nome = pessoa["NOME COMPLETO"];
+        chk.dataset.cidade = pessoa["CIDADE"];
+        chk.dataset.setor = pessoa["setor"];
+        chk.dataset.cd = pessoa["CD"];
+        chk.dataset.bairro = pessoa["BAIRRO"];
+        chk.addEventListener('change', atualizarContador);
+
+        const info = document.createElement('div');
+        const strong = document.createElement('strong');
+        strong.textContent = shortName(pessoa["NOME COMPLETO"]) || '(sem nome)';
+        info.appendChild(strong);
+        info.appendChild(document.createElement('br'));
+
+        if(pessoa["CIDADE"]) {
+            const b1 = document.createElement('span');
+            b1.className = 'badge';
+            b1.textContent = pessoa["CIDADE"];
+            info.appendChild(b1);
+        }
+        if(pessoa["BAIRRO"]) {
+            const bB = document.createElement('span');
+            bB.className = 'badge';
+            bB.textContent = pessoa["BAIRRO"];
+            info.appendChild(bB);
+        }
+        if(pessoa["setor"]) {
+            const b2 = document.createElement('span');
+            b2.className = 'badge';
+            b2.textContent = pessoa["setor"];
+            info.appendChild(b2);
+        }
+        if(pessoa["CD"]) {
+            const b3 = document.createElement('span');
+            b3.className = 'badge';
+            b3.textContent = pessoa["CD"];
+            info.appendChild(b3);
+        }
+
+        div.appendChild(chk);
+        div.appendChild(info);
+        lista.appendChild(div);
+    });
+
+    atualizarContador();
+}
+
+/* Atualiza contador de selecionados */
+function atualizarContador(){
+    const c = document.querySelectorAll(".chk:checked").length;
+    document.getElementById("contador").innerText = c;
+}
+
+/* Eventos de filtros e busca */
+document.getElementById("busca").addEventListener("input", renderizar);
+document.getElementById("setor").addEventListener("change", renderizar);
+document.getElementById("cd").addEventListener("change", renderizar);
+document.getElementById("cidade").addEventListener("change", renderizar);
+
+/* Botões para selecionar/desselecionar visíveis */
+document.getElementById("selecionarVisiveis").addEventListener("click", ()=>{
+    document.querySelectorAll("#listaPessoas .chk").forEach(c => c.checked = true);
+    atualizarContador();
+});
+document.getElementById("desselecionarVisiveis").addEventListener("click", ()=>{
+    document.querySelectorAll("#listaPessoas .chk").forEach(c => c.checked = false);
+    atualizarContador();
+});
+
+/* Gera texto simples: "Nome - Cidade - Bairro" por linha */
+function gerarTexto(){
+    const marcados = document.querySelectorAll(".chk:checked");
+    if(marcados.length === 0){
+        alert('Nenhum colaborador selecionado.');
+        return;
+    }
+
+    lastGenerated = []; // reset
+
+    marcados.forEach(item=>{
+        const nomeFull = item.dataset.nome || '';
+        const nome = shortName(nomeFull);
+        const cidade = item.dataset.cidade || '';
+        const bairro = item.dataset.bairro || '';
+        lastGenerated.push({ nome, cidade, bairro });
+    });
+
+    // Monta texto com cada linha no formato solicitado (sem numerar)
+    const linhas = lastGenerated.map(p => {
+        // Formatar: "Nome - Cidade - Bairro"
+        // Se cidade ou bairro vazios, manter o campo vazio (sem palavras extras)
+        const cidadeTxt = p.cidade || '';
+        const bairroTxt = p.bairro || '';
+        return `${p.nome}` + (cidadeTxt ? ` - ${cidadeTxt}` : '') + (bairroTxt ? ` - ${bairroTxt}` : '');
+    });
+
+    document.getElementById("resultado").innerText = linhas.join("\n");
+}
+
+/* Copiar texto (robusto: tenta navigator.clipboard e fallback) */
+async function copiarTexto(){
+    const texto = document.getElementById('resultado').innerText;
+    if(!texto) return alert('Não há texto para copiar.');
+
+    // Tenta API moderna (exige contexto seguro em alguns navegadores)
+    try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(texto);
+            alert('Texto copiado com sucesso!');
+            return;
+        }
+    } catch (err) {
+        // segue para fallback
+    }
+
+    // Fallback compatível com iOS/Android
+    const ok = copyFallback(texto);
+    if (ok) {
+        alert('Texto copiado com sucesso!');
+    } else {
+        alert('Não foi possível copiar automaticamente. Por favor selecione o texto e copie manualmente.');
+    }
+}
+
+function copyFallback(text){
+    try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+
+        // Evita que o teclado abra no iOS e evita zoom
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        ta.style.top = '0';
+        ta.style.fontSize = '12pt';
+
+        document.body.appendChild(ta);
+
+        // Seleciona o conteúdo
+        ta.select();
+        ta.setSelectionRange(0, ta.value.length); // para iOS
+
+        // Executa o comando de cópia
+        const successful = document.execCommand('copy');
+
+        // limpa seleção e elemento
+        window.getSelection().removeAllRanges?.();
+        document.body.removeChild(ta);
+
+        return successful;
+    } catch (err) {
+        return false;
+    }
+}
+
+/* Exportar a lista gerada para Excel (usa lastGenerated).
+   Se não houver lastGenerated, tenta gerar automaticamente a partir dos selecionados. */
+document.getElementById('exportExcelBtn').addEventListener('click', ()=> {
+    if(lastGenerated.length === 0){
+        // tenta gerar automaticamente
+        const marcados = document.querySelectorAll(".chk:checked");
+        if(marcados.length === 0){
+            return alert('Nenhum colaborador selecionado para exportar.');
+        }
+        gerarTexto();
+    }
+    exportToExcel(lastGenerated);
+});
+
+function exportToExcel(rows){
+    if(!rows || rows.length === 0) return alert('Não há dados para exportar.');
+    // Montar array de objetos para o SheetJS
+    const data = rows.map(r => ({
+        Nome: r.nome,
+        Cidade: r.cidade || '',
+        Bairro: r.bairro || ''
+    }));
+    const ws = XLSX.utils.json_to_sheet(data);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Roteiro');
+    XLSX.writeFile(wb, 'lista_roteiro.xlsx');
+}
+
+/* Limpar seleção e resultado */
+function limparTudo(){
+    document.querySelectorAll(".chk").forEach(c=> c.checked = false);
+    document.getElementById("contador").innerText = "0";
+    document.getElementById("resultado").innerText = "";
+    lastGenerated = [];
+}
+
+/* Abrir no WhatsApp (tenta app nativo, com fallback para wa.me) */
+document.getElementById('abrirWhatsapp').addEventListener('click', abrirNoWhatsApp);
+
+function abrirNoWhatsApp(){
+    const texto = document.getElementById('resultado').innerText.trim();
+    if(!texto) return alert('Não há texto para enviar.');
+
+    const encoded = encodeURIComponent(texto);
+    const appUrl = 'whatsapp://send?text=' + encoded;
+    const webUrl = 'https://wa.me/?text=' + encoded;
+
+    // Tenta abrir app; se não abrir, after timeout abre webUrl
+    const now = Date.now();
+    window.location.href = appUrl;
+
+    setTimeout(()=> {
+        if (Date.now() - now < 1500) {
+            window.location.href = webUrl;
+        }
+    }, 700);
+}
+
+/* Inicial */
+renderizar();
+</script>
+
+</body>
+</html>
