@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Roteiros PP e SC</title>
+
+<!-- SheetJS CDN (corrigido: tag script) -->
+<script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+
+<style>
+*{
+    margin:0;
+    padding:0;
+    box-sizing:border-box;
+    font-family:'Segoe UI',sans-serif;
+}
+
+body{
+    background:#f1f5f9;
+    color:#1e293b;
+}
+
+header{
+    background:linear-gradient(135deg,#0f172a,#1e3a8a);
+    color:white;
+    padding:20px;
+    text-align:center;
+    box-shadow:0 2px 10px rgba(0,0,0,.2);
+}
+
+.container{
+    max-width:1400px;
+    margin:auto;
+    padding:15px;
+}
+
+.card{
+    background:white;
+    border-radius:16px;
+    padding:15px;
+    margin-bottom:15px;
+    box-shadow:0 2px 8px rgba(0,0,0,.08);
+}
+
+.grid{
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
+    gap:15px;
+}
+
+label{
+    display:block;
+    font-weight:600;
+    margin-bottom:5px;
+}
+
+input,select{
+    width:100%;
+    padding:10px;
+    border:1px solid #cbd5e1;
+    border-radius:10px;
+}
+
+select{
+    height:140px;
+}
+
+.busca{
+    margin-top:10px;
+}
+
+.lista{
+    max-height:450px;
+    overflow:auto;
+}
+
+.pessoa{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    padding:10px;
+    border-bottom:1px solid #e5e7eb;
+}
+
+.pessoa:hover{
+    background:#f8fafc;
+}
+
+.badge{
+    display:inline-block;
+    background:#dbeafe;
+    color:#1e40af;
+    padding:3px 8px;
+    border-radius:20px;
+    font-size:12px;
+    margin-right:5px;
+}
+
+.btn{
+    width:100%;
+    border:none;
+    padding:14px;
+    border-radius:12px;
+    cursor:pointer;
+    font-weight:bold;
+    font-size:16px;
+}
+
+.btn-gera{
+    background:#22c55e;
+    color:white;
+}
+
+.btn-copiar{
+    background:#2563eb;
+    color:white;
+}
+
+.btn-limpar{
+    background:#ef4444;
+    color:white;
+}
+
+.btn-small{
+    display:inline-block;
+    padding:8px 12px;
+    border-radius:8px;
+    border: none;
+    cursor: pointer;
+    margin-right:8px;
+    background:#e2e8f0;
+}
+
+.resultado{
+    background:#f8fafc;
+    border:1px solid #e2e8f0;
+    border-radius:12px;
+    padding:15px;
+    white-space:pre-wrap;
+    min-height:200px;
+}
+
+.contador{
+    font-weight:bold;
+    font-size:18px;
+    color:#2563eb;
+}
+
+h2{
+    margin-bottom:10px;
+}
+
+@media(max-width:768px){
+    select{
+        height:110px;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+<h1>🚚 ROTEIROS PP E SC</h1>
+<p>Gerador de Lista para WhatsApp</p>
+</header>
+
+<div class="container">
+
+<div class="card">
+<h2>📂 Importar Planilha</h2>
+<input type="file" id="excelFile" accept=".xlsx,.xls">
+</div>
+
+<div class="card">
+
+<h2>🔎 Filtros</h2>
+
+<div class="grid">
+
+<div>
+<label>Setor</label>
+<select id="setor" multiple></select>
+</div>
+
+<div>
+<label>CD</label>
+<select id="cd" multiple></select>
+</div>
+
+<div>
+<label>Cidade</label>
+<select id="cidade" multiple></select>
+</div>
+
+<div>
+<label>Horário dos Roteiros</label>
+<input type="time" id="horarioRoteiro">
+</div>
+
+</div>
+
+<div style="margin-top:10px">
+<button class="btn-small" id="selecionarVisiveis">Selecionar visíveis</button>
+<button class="btn-small" id="desselecionarVisiveis">Desselecionar visíveis</button>
+</div>
+
+<div class="busca">
+<input
+type="text"
+id="busca"
+placeholder="🔍 Buscar colaborador..."
+>
+</div>
+
+</div>
+
+<div class="card">
+
+<div class="contador">
+Selecionados: <span id="contador">0</span>
+</div>
+
+<br>
+
+<div id="listaPessoas" class="lista"></div>
+
+</div>
+
+<div class="card">
+
+<button class="btn btn-gera" onclick="gerarTexto()">
+📲 GERAR TEXTO PARA WHATSAPP
+</button>
+
+</div>
+
+<div class="card">
+
+<h2>Resultado</h2>
+
+<div id="resultado" class="resultado"></div>
+
+<br>
+
+<button class="btn btn-copiar" onclick="copiarTexto()">
+📋 COPIAR TEXTO
+</button>
+
+<br><br>
+
+<button class="btn btn-limpar" onclick="limparTudo()">
+🗑️ LIMPAR SELEÇÃO
+</button>
+
+</div>
+
+</div>
+
+<script>
+/* Estado */
+let dados = [];
+// mantém IDs selecionados (persistente entre re-renders)
+const selectedIds = new Set();
+
+/* Helpers para encontrar chaves de coluna independentemente do cabeçalho exato */
+function findKeyBySubstr(obj, substr){
+    if(!obj) return null;
+    const keys = Object.keys(obj);
+    const s = substr.toLowerCase();
+    return keys.find(k => k && k.toLowerCase().includes(s)) || null;
+}
+
+/* Carregar Excel */
+document.getElementById("excelFile").addEventListener("change", carregarExcel);
+
+function carregarExcel(e){
+    const arquivo = e.target.files[0];
+    if(!arquivo) return;
+
+    const reader = new FileReader();
+    reader.onload = function(event){
+        const data = event.target.result;
+        const workbook = XLSX.read(data, {type:'array'});
+        const sheetName = workbook.SheetNames[0];
+        const sheet = workbook.Sheets[sheetName];
+        const raw = XLSX.utils.sheet_to_json(sheet, {defval: ''});
+
+        // Normaliza as colunas importantes para nomes consistentes no restante do código
+        dados = raw.map((row, i) => {
+            const nomeKey = findKeyBySubstr(row, 'nome') || findKeyBySubstr(row, 'name');
+            const cidadeKey = findKeyBySubstr(row, 'cidade') || findKeyBySubstr(row, 'city');
+            const setorKey = findKeyBySubstr(row, 'setor') || findKeyBySubstr(row, 'sector') || findKeyBySubstr(row, 'depart');
+            const cdKey = findKeyBySubstr(row, 'cd') || findKeyBySubstr(row, 'centro') || findKeyBySubstr(row, 'distribution');
+
+            return {
+                _id: i, // id único por linha
+                "NOME COMPLETO": nomeKey ? String(row[nomeKey]).trim() : '',
+                "CIDADE": cidadeKey ? String(row[cidadeKey]).trim() : '',
+                "setor": setorKey ? String(row[setorKey]).trim() : '',
+                "CD": cdKey ? String(row[cdKey]).trim() : '',
+                // mantém as outras colunas caso queira usar depois
+                _orig: row
+            };
+        });
+
+        // Limpa seleção anterior ao carregar nova planilha
+        selectedIds.clear();
+
+        popularFiltros();
+        renderizar();
+    };
+    reader.readAsArrayBuffer(arquivo);
+}
+
+/* Utilitários para filtros */
+function valoresUnicos(campo){
+    return [...new Set(
+        dados
+        .map(item => item[campo])
+        .filter(Boolean)
+    )].sort((a,b) => String(a).localeCompare(String(b), 'pt-BR', {sensitivity:'base'}));
+}
+
+function popularFiltros(){
+    preencherSelect("setor","setor");
+    preencherSelect("cd","CD");
+    preencherSelect("cidade","CIDADE");
+}
+
+function preencherSelect(id,campo){
+    const select = document.getElementById(id);
+    select.innerHTML = "";
+    valoresUnicos(campo).forEach(valor=>{
+        let option = document.createElement("option");
+        option.value = valor;
+        option.textContent = valor;
+        select.appendChild(option);
+    });
+}
+
+function getSelecionados(id){
+    return [...document.getElementById(id).selectedOptions].map(op => op.value);
+}
+
+/* Renderização da lista */
+function renderizar(){
+    const busca = document.getElementById("busca").value.toLowerCase();
+    const setores = getSelecionados("setor");
+    const cds = getSelecionados("cd");
+    const cidades = getSelecionados("cidade");
+
+    let filtrados = dados.filter(item=>{
+        const nome = String(item["NOME COMPLETO"] || "").toLowerCase();
+        return (
+            (setores.length===0 || setores.includes(item["setor"])) &&
+            (cds.length===0 || cds.includes(item["CD"])) &&
+            (cidades.length===0 || cidades.includes(item["CIDADE"])) &&
+            nome.includes(busca)
+        );
+    });
+
+    // Ordena alfabeticamente por nome (pt-BR, case-insensitive)
+    filtrados.sort((a,b) => {
+        return String(a["NOME COMPLETO"] || '').localeCompare(String(b["NOME COMPLETO"] || ''), 'pt-BR', {sensitivity:'base'});
+    });
+
+    const lista = document.getElementById("listaPessoas");
+    lista.innerHTML = "";
+
+    if(filtrados.length === 0){
+        lista.innerHTML = '<div style="padding:10px;color:#555">Nenhum resultado.</div>';
+        atualizarContador();
+        return;
+    }
+
+    filtrados.forEach((pessoa, idx)=>{
+        const div = document.createElement('div');
+        div.className = 'pessoa';
+
+        const chk = document.createElement('input');
+        chk.type = 'checkbox';
+        chk.className = 'chk';
+        chk.dataset.id = pessoa._id;
+        chk.dataset.nome = pessoa["NOME COMPLETO"];
+        chk.dataset.cidade = pessoa["CIDADE"];
+        chk.dataset.setor = pessoa["setor"];
+        chk.dataset.cd = pessoa["CD"];
+
+        // restaurar estado de seleção se já marcado
+        chk.checked = selectedIds.has(pessoa._id);
+
+        chk.addEventListener('change', (ev) => {
+            const id = pessoa._id;
+            if(ev.target.checked) selectedIds.add(id);
+            else selectedIds.delete(id);
+            atualizarContador();
+        });
+
+        const info = document.createElement('div');
+        const strong = document.createElement('strong');
+        strong.textContent = pessoa["NOME COMPLETO"] || '(sem nome)';
+        info.appendChild(strong);
+        info.appendChild(document.createElement('br'));
+
+        if(pessoa["CIDADE"]) {
+            const b1 = document.createElement('span');
+            b1.className = 'badge';
+            b1.textContent = pessoa["CIDADE"];
+            info.appendChild(b1);
+        }
+        if(pessoa["setor"]) {
+            const b2 = document.createElement('span');
+            b2.className = 'badge';
+            b2.textContent = pessoa["setor"];
+            info.appendChild(b2);
+        }
+        if(pessoa["CD"]) {
+            const b3 = document.createElement('span');
+            b3.className = 'badge';
+            b3.textContent = pessoa["CD"];
+            info.appendChild(b3);
+        }
+
+        div.appendChild(chk);
+        div.appendChild(info);
+        lista.appendChild(div);
+    });
+
+    atualizarContador();
+}
+
+/* Atualiza contador de selecionados */
+function atualizarContador(){
+    const c = selectedIds.size;
+    document.getElementById("contador").innerText = c;
+}
+
+/* Eventos de filtros e busca */
+document.getElementById("busca").addEventListener("input", renderizar);
+document.getElementById("setor").addEventListener("change", renderizar);
+document.getElementById("cd").addEventListener("change", renderizar);
+document.getElementById("cidade").addEventListener("change", renderizar);
+
+/* Botões para selecionar/desselecionar visíveis */
+document.getElementById("selecionarVisiveis").addEventListener("click", ()=>{
+    document.querySelectorAll("#listaPessoas .chk").forEach(c => {
+        c.checked = true;
+        const id = Number(c.dataset.id);
+        selectedIds.add(id);
+    });
+    atualizarContador();
+});
+document.getElementById("desselecionarVisiveis").addEventListener("click", ()=>{
+    document.querySelectorAll("#listaPessoas .chk").forEach(c => {
+        c.checked = false;
+        const id = Number(c.dataset.id);
+        selectedIds.delete(id);
+    });
+    atualizarContador();
+});
+
+/* Gera texto agrupado por cidade (cidades em ordem), nomes em ordem alfabética */
+function gerarTexto(){
+    if(selectedIds.size === 0){
+        alert('Nenhum colaborador selecionado.');
+        return;
+    }
+
+    const horario = document.getElementById("horarioRoteiro").value;
+
+    // coleta pessoas selecionadas
+    const selecionados = dados.filter(d => selectedIds.has(d._id));
+
+    // agrupa por cidade
+    const gruposPorCidade = {};
+    selecionados.forEach(p => {
+        const cidade = p["CIDADE"] || 'Sem cidade';
+        if(!gruposPorCidade[cidade]) gruposPorCidade[cidade] = [];
+        gruposPorCidade[cidade].push(p);
+    });
+
+    // ordena cidades alfabeticamente (pt-BR)
+    const cidadesOrdenadas = Object.keys(gruposPorCidade).sort((a,b) => String(a).localeCompare(String(b), 'pt-BR', {sensitivity:'base'}));
+
+    let texto = "";
+
+    cidadesOrdenadas.forEach((cidade, idxCidade) => {
+        const pessoas = gruposPorCidade[cidade];
+
+        // ordenar pessoas por nome
+        pessoas.sort((a,b) => String(a["NOME COMPLETO"] || '').localeCompare(String(b["NOME COMPLETO"] || ''), 'pt-BR', {sensitivity:'base'}));
+
+        // cabeçalho da cidade (uso o valor tal como vem)
+        texto += `${cidade}\n\n`;
+
+        pessoas.forEach(p => {
+            const nome = p["NOME COMPLETO"] || '';
+            const setor = p["setor"] || '';
+            // formato: nome - cidade - setor
+            texto += `${nome} - ${cidade}${setor ? ' - ' + setor : ''}\n`;
+        });
+
+        // separa cidades com uma linha em branco extra (exceto após a última)
+        if(idxCidade < cidadesOrdenadas.length - 1) texto += `\n`;
+    });
+
+    // se tiver horário, podemos colocar no topo (opcional); no exemplo você não incluiu horário no topo,
+    // então deixo somente as linhas por cidade. Se quiser horário por cidade, podemos adicionar.
+    document.getElementById("resultado").innerText = texto;
+}
+
+/* Copiar texto */
+function copiarTexto(){
+    const texto = document.getElementById("resultado").innerText;
+    if(!texto) return alert('Não há texto para copiar.');
+    navigator.clipboard.writeText(texto).then(()=> {
+        alert("Texto copiado com sucesso!");
+    }).catch(()=> {
+        alert("Erro ao copiar para a área de transferência.");
+    });
+}
+
+/* Limpar seleção e resultado */
+function limparTudo(){
+    // limpa seleção
+    selectedIds.clear();
+    document.querySelectorAll(".chk").forEach(c=> c.checked = false);
+    document.getElementById("contador").innerText = "0";
+    document.getElementById("resultado").innerText = "";
+}
+
+/* Inicial (se necessário) */
+renderizar();
+</script>
+
+</body>
+</html>
