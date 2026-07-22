@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Roteiros PP e SC</title>
 
-<!-- SheetJS CDN (corrigido: tag script) -->
+<!-- SheetJS CDN -->
 <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
 
 <style>
@@ -232,6 +232,13 @@ Selecionados: <span id="contador">0</span>
 
 <button class="btn btn-gera" onclick="gerarTexto()">
 📲 GERAR TEXTO PARA WHATSAPP
+</button>
+
+<br><br>
+
+<!-- Novo botão: exportar seleção para Excel -->
+<button class="btn btn-copiar" style="background:#10b981;margin-top:8px;" onclick="exportarExcel()">
+📥 GERAR ARQUIVO EXCEL
 </button>
 
 </div>
@@ -506,9 +513,56 @@ function gerarTexto(){
         if(idxCidade < cidadesOrdenadas.length - 1) texto += `\n`;
     });
 
-    // se tiver horário, podemos colocar no topo (opcional); no exemplo você não incluiu horário no topo,
-    // então deixo somente as linhas por cidade. Se quiser horário por cidade, podemos adicionar.
     document.getElementById("resultado").innerText = texto;
+}
+
+/* Exportar seleção para Excel usando SheetJS */
+function exportarExcel(){
+    if(selectedIds.size === 0){
+        alert('Nenhum colaborador selecionado para exportar.');
+        return;
+    }
+
+    const horario = document.getElementById("horarioRoteiro").value;
+    const selecionados = dados.filter(d => selectedIds.has(d._id));
+
+    // agrupa por cidade e ordena como no gerarTexto
+    const gruposPorCidade = {};
+    selecionados.forEach(p => {
+        const cidade = p["CIDADE"] || 'Sem cidade';
+        if(!gruposPorCidade[cidade]) gruposPorCidade[cidade] = [];
+        gruposPorCidade[cidade].push(p);
+    });
+
+    const cidadesOrdenadas = Object.keys(gruposPorCidade).sort((a,b) => String(a).localeCompare(String(b), 'pt-BR', {sensitivity:'base'}));
+
+    // cabeçalho do excel
+    const headers = ["NOME COMPLETO","CIDADE","SETOR","CD","HORÁRIO"];
+    const rows = [];
+    cidadesOrdenadas.forEach(cidade => {
+        const pessoas = gruposPorCidade[cidade];
+        pessoas.sort((a,b) => String(a["NOME COMPLETO"] || '').localeCompare(String(b["NOME COMPLETO"] || ''), 'pt-BR', {sensitivity:'base'}));
+        pessoas.forEach(p => {
+            rows.push([
+                p["NOME COMPLETO"] || '',
+                cidade || '',
+                p["setor"] || '',
+                p["CD"] || '',
+                horario || ''
+            ]);
+        });
+    });
+
+    const aoa = [headers, ...rows];
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Roteiros');
+
+    const now = new Date();
+    const ts = now.toISOString().slice(0,19).replace(/[:T]/g,'-');
+    const filename = `roteiros_${ts}.xlsx`;
+
+    XLSX.writeFile(wb, filename);
 }
 
 /* Copiar texto */
